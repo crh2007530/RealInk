@@ -56,31 +56,41 @@ const IGNORE_CMDS = new Set([
 
 const BIG_OPS = new Set(['int', 'iint', 'iiint', 'oint', 'sum', 'prod']);
 
-// Plotter-style multi-font handwriting pool for math Latin letters, digits & operators
+// Plotter-style multi-font handwriting pools:
+// - MATH_HAND_POOL: casual handwritten letters (x, y, P, k, etc.)
+// - DIGIT_HAND_POOL: clean, consistent natural neutral-pen digits (0-9) so numbers never look weird/mismatched!
 let MATH_HAND_POOL = [];
+let DIGIT_HAND_POOL = [];
+const CLEAN_DIGIT_CANDIDATES = new Set(['Kalam', 'Handlee', 'PatrickHand']);
 const MATH_FONT_SCALE = {
-  Caveat: 1.16,
-  Kalam: 0.98,
-  Handlee: 1.02,
-  PatrickHand: 1.04,
-  BadScript: 1.05,
-  ArchitectsDaughter: 0.92,
-  NothingYouCouldDo: 1.08,
-  ReenieBeanie: 1.24,
-  IndieFlower: 1.02,
+  Caveat: 1.14,
+  Kalam: 0.94,
+  Handlee: 0.96,
+  PatrickHand: 0.98,
+  BadScript: 1.04,
+  ArchitectsDaughter: 0.90,
+  NothingYouCouldDo: 1.06,
+  ReenieBeanie: 1.18,
+  IndieFlower: 1.00,
   GloriaHallelujah: 0.88,
-  MarckScript: 1.12,
-  Schoolbell: 1.02,
+  MarckScript: 1.10,
+  Schoolbell: 1.00,
 };
 
 export function setMathHandFonts(fontIds) {
   if (Array.isArray(fontIds)) {
     MATH_HAND_POOL = fontIds.filter(Boolean);
+    const cleanDigits = MATH_HAND_POOL.filter((id) => CLEAN_DIGIT_CANDIDATES.has(id));
+    DIGIT_HAND_POOL = cleanDigits.length > 0 ? cleanDigits : MATH_HAND_POOL;
   }
 }
 
 export function getMathHandFonts() {
   return MATH_HAND_POOL;
+}
+
+export function getDigitHandFonts() {
+  return DIGIT_HAND_POOL;
 }
 
 export function getMathFontScale(fontId) {
@@ -92,6 +102,9 @@ function isMathLatinChar(ch) {
 }
 
 function getMeasureFontForChar(ch, fallbackFamily) {
+  if (/^[0-9]$/.test(ch) && DIGIT_HAND_POOL.length > 0) {
+    return DIGIT_HAND_POOL[0];
+  }
   if (isMathLatinChar(ch) && MATH_HAND_POOL.length > 0) {
     return MATH_HAND_POOL[0];
   }
@@ -950,28 +963,40 @@ export function drawMathNode(ctx, node, x, baselineY, fontSize, fontFamily, rng,
           curX += drawHandGlyph(ctx, ch, curX, baselineY, fontSize, rng, jitter, inkAlpha);
           continue;
         }
-        // Plotter-style multi-font selection for Latin letters, digits, parens & math ops
+        // Plotter-style multi-font selection:
+        // Digits use the clean, consistent DIGIT_HAND_POOL (Kalam/Handlee) so numbers look natural & readable;
+        // Variable letters sample the casual MATH_HAND_POOL for organic handwriting variety!
         let activeFont = fontFamily;
         let optical = 1.0;
+        const isDigit = /^[0-9]$/.test(ch);
         const isLatin = isMathLatinChar(ch);
-        if (isLatin && MATH_HAND_POOL.length > 0) {
+        if (isDigit && DIGIT_HAND_POOL.length > 0) {
+          activeFont = DIGIT_HAND_POOL[rng.random() < 0.78 ? 0 : Math.floor(rng.random() * DIGIT_HAND_POOL.length)];
+          optical = (MATH_FONT_SCALE[activeFont] || 0.95) * 0.95;
+        } else if (isLatin && MATH_HAND_POOL.length > 0) {
           activeFont = MATH_HAND_POOL[Math.floor(rng.random() * MATH_HAND_POOL.length)];
           optical = MATH_FONT_SCALE[activeFont] || 1.0;
         }
 
         const isVarLetter = /^[a-zA-Z]$/.test(ch);
-        const fsize = fontSize * optical * Math.max(0.88, Math.min(1.13, rng.gauss(1.0, 0.052 * jitter)));
+        const fsize = isDigit
+          ? fontSize * optical * Math.max(0.94, Math.min(1.06, rng.gauss(1.0, 0.028 * jitter)))
+          : fontSize * optical * Math.max(0.88, Math.min(1.13, rng.gauss(1.0, 0.052 * jitter)));
         ctx.save();
         ctx.font = `${fsize.toFixed(1)}px "${activeFont}", "${fontFamily}", serif`;
         ctx.textBaseline = 'alphabetic';
         const w = ctx.measureText(ch).width;
 
-        const angle = rng.gauss(0.4, 3.1 * jitter) * (Math.PI / 180);
-        // Casual handwritten slant: variables slant naturally, digits/parens stay loosely organic
-        const shear = isVarLetter
+        const angle = isDigit
+          ? rng.gauss(0.2, 1.6 * jitter) * (Math.PI / 180)
+          : rng.gauss(0.4, 3.1 * jitter) * (Math.PI / 180);
+        // Digits stay clean & naturally upright-ish; variables slant loosely like real handwriting
+        const shear = isDigit
+          ? rng.gauss(-0.04, 0.018 * jitter)
+          : isVarLetter
           ? rng.gauss(-0.14, 0.045 * jitter)
           : rng.gauss(-0.05, 0.036 * jitter);
-        const dy = rng.gauss(0, 3.4 * jitter);
+        const dy = isDigit ? rng.gauss(0, 1.8 * jitter) : rng.gauss(0, 3.4 * jitter);
         const a = Math.max(0.76, Math.min(0.96, inkAlpha * rng.gauss(1.0, 0.042)));
 
         ctx.translate(curX + w / 2, baselineY + dy - fsize * 0.3);

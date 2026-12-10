@@ -7,7 +7,7 @@ import {
   solveHomography,
   mapPoint,
   setMathHandFonts,
-} from './engine.js?v=20261207b';
+} from './engine.js?v=20261210a';
 import { exportCanvasesToPdf } from './pdfExport.js';
 import {
   GRID_COLS,
@@ -60,8 +60,8 @@ const BUILTIN_FONTS = [
   { id: 'HomemadeApple', cat: 'en', name: 'Homemade Apple', tag: 'English · Cursive', file: './public/fonts/HomemadeApple-Regular.ttf', sample: 'Yours sincerely, RealInk Studio', loaded: false },
 ];
 
-// Casual student handwriting pool auto-preloaded in background (~460KB total) — avoids stiff print-like fonts!
-const MATH_HAND_PRELOAD_IDS = ['Caveat', 'Kalam', 'NothingYouCouldDo', 'BadScript', 'ReenieBeanie'];
+// Clean natural digits (Kalam + Handlee) + casual handwritten math letters (Caveat + NothingYouCouldDo + BadScript)
+const MATH_HAND_PRELOAD_IDS = ['Kalam', 'Handlee', 'Caveat', 'NothingYouCouldDo', 'BadScript'];
 
 const BUILTIN_TEMPLATES = [
   {

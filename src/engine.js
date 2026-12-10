@@ -11,7 +11,7 @@
  * - Physically-inspired multiply ink compositing + camera lens softness + multi-page photo variation
  */
 
-import { parseLatex, measureMathNode, drawMathNode, setMathHandFonts, getMathHandFonts, getMathFontScale } from './mathEngine.js?v=1.3.8';
+import { parseLatex, measureMathNode, drawMathNode, setMathHandFonts, getMathHandFonts, getDigitHandFonts, getMathFontScale } from './mathEngine.js?v=20261210a';
 export { setMathHandFonts };
 
 export const CANVAS_W = 2200;
@@ -557,23 +557,39 @@ function renderFlatPageMask(pageLines, pageNum, opts, diagrams = {}, personalGly
 
   function drawChar(ch, px, baselineY, charSize, inkBias, lineProgress = 0.5) {
     // Pick active font:
-    // - Half-width digits & Latin letters in body text automatically use the Plotter Math Handwriting Pool
-    //   so numbers like "1936" / "90" / "RC" look authentically handwritten instead of stiff CJK fallback glyphs!
+    // - Digits (0-9) use the clean, consistent DIGIT_HAND_POOL (Kalam/Handlee) so years & numbers
+    //   like "1936", "90", "2026" look naturally handwritten by one steady hand instead of jumping wildly!
+    // - Other half-width Latin letters use the casual MATH_HAND_POOL.
+    const digitPool = getDigitHandFonts();
     const mathPool = getMathHandFonts();
+    const isDigit = /^[0-9]$/.test(ch);
     let activeFamily = mixPool.length > 1 ? mixPool[Math.floor(rng.random() * mixPool.length)] : mixPool[0];
     let opticalScale = fontScaleMap[activeFamily] || 1.0;
-    if (HALF_CHARS.test(ch) && mathPool.length > 0 && !mathPool.includes(activeFamily)) {
+    if (isDigit && digitPool.length > 0 && !digitPool.includes(activeFamily)) {
+      activeFamily = digitPool[rng.random() < 0.80 ? 0 : Math.floor(rng.random() * digitPool.length)];
+      opticalScale = getMathFontScale(activeFamily) * 0.90;
+    } else if (HALF_CHARS.test(ch) && !isDigit && mathPool.length > 0 && !mathPool.includes(activeFamily)) {
       activeFamily = mathPool[Math.floor(rng.random() * mathPool.length)];
-      opticalScale = getMathFontScale(activeFamily);
+      opticalScale = getMathFontScale(activeFamily) * 0.96;
     }
 
-    // Exact natural human variation matching the photorealistic Python reference
-    const sizeVar = Math.max(0.88, Math.min(1.12, rng.gauss(1.0, 0.042 * jitter)));
+    // Exact natural human variation matching the photorealistic Python reference (digits stay slightly steadier!)
+    const sizeVar = isDigit
+      ? Math.max(0.94, Math.min(1.06, rng.gauss(1.0, 0.025 * jitter)))
+      : Math.max(0.88, Math.min(1.12, rng.gauss(1.0, 0.042 * jitter)));
     const fsize = charSize * opticalScale * sizeVar;
-    const sx = Math.max(0.90, Math.min(1.11, rng.gauss(1.0, 0.048 * jitter)));
-    const sy = Math.max(0.91, Math.min(1.10, rng.gauss(1.0, 0.045 * jitter)));
-    const angleDeg = Math.max(-5.8, Math.min(6.0, rng.gauss(0.5 + lineProgress * 0.4, 2.1 * jitter)));
-    const shear = rng.gauss(-0.045, 0.036 * jitter);
+    const sx = isDigit
+      ? Math.max(0.95, Math.min(1.05, rng.gauss(1.0, 0.024 * jitter)))
+      : Math.max(0.90, Math.min(1.11, rng.gauss(1.0, 0.048 * jitter)));
+    const sy = isDigit
+      ? Math.max(0.95, Math.min(1.05, rng.gauss(1.0, 0.024 * jitter)))
+      : Math.max(0.91, Math.min(1.10, rng.gauss(1.0, 0.045 * jitter)));
+    const angleDeg = isDigit
+      ? Math.max(-2.6, Math.min(2.8, rng.gauss(0.2, 1.1 * jitter)))
+      : Math.max(-5.8, Math.min(6.0, rng.gauss(0.5 + lineProgress * 0.4, 2.1 * jitter)));
+    const shear = isDigit
+      ? rng.gauss(-0.04, 0.016 * jitter)
+      : rng.gauss(-0.045, 0.036 * jitter);
 
     // Natural 0.5mm gel-pen ink density (subtle paper grain shows through; never pitch-black toner)
     let alpha = Math.max(0.72, Math.min(0.96, rng.gauss(inkDensity, 0.045) * inkBias));
@@ -869,13 +885,15 @@ export function renderHandwrittenPage({ bgImage, pageLines, pageNum, corners, op
 
   if (opts.showPageNum && scaledAnchor) {
     const rngPn = createRng(888 + pageNum);
+    const digitPool = getDigitHandFonts();
+    const pnFont = digitPool.length > 0 ? digitPool[0] : (opts.fontFamily || 'LongCang');
     wCtx.save();
-    wCtx.font = `${(30 * upScale).toFixed(1)}px "${opts.fontFamily || 'LongCang'}", serif`;
+    wCtx.font = `${(28 * upScale).toFixed(1)}px "${pnFont}", "Kalam", serif`;
     wCtx.fillStyle = `rgba(255,255,255,${(opts.inkDensity / 100).toFixed(2)})`;
     wCtx.textAlign = 'center';
     wCtx.textBaseline = 'middle';
     wCtx.translate(scaledAnchor[0] + rngPn.uniform(-2, 2) * upScale, scaledAnchor[1] + rngPn.uniform(-2, 2) * upScale);
-    wCtx.rotate((rngPn.uniform(-4, 4) * Math.PI) / 180);
+    wCtx.rotate((rngPn.uniform(-3, 3) * Math.PI) / 180);
     wCtx.fillText(String(pageNum), 0, 0);
     wCtx.restore();
   }
